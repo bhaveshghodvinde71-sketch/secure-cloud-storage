@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>SecureCloud Pro | Real Email 2FA | AES-256 Encryption</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <!-- EmailJS SDK -->
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+    <script type="text/javascript">
+        // Initialize EmailJS with your Public Key
+        // Get this from https://dashboard.emailjs.com/admin/integration
+        (function () {
+            emailjs.init({
+                publicKey: "ZC4AaX3g0X13L8d4s", // ← REPLACE WITH YOUR KEY
+            });
+        })();
+    </script>
+</head>
+
+<body>
+    <div class="container">
+        <!-- Login Screen with 2FA -->
+        <div id="loginScreen" class="screen active">
+            <div class="card glass">
+                <div class="logo">
+                    <i class="fas fa-shield-haltered"></i>
+                    <h1>SecureCloud<span>Pro</span></h1>
+                </div>
+                <p class="tagline">Real Email 2FA | AES-256 Encryption | Time Tokens</p>
+
+                <div class="security-badge">
+                    <i class="fas fa-check-circle"></i> Email 2FA Active | HIPAA | GDPR Compliant
+                </div>
+
+                <div class="input-group">
+                    <i class="fas fa-user"></i>
+                    <input type="text" id="loginUsername" placeholder="Username" autocomplete="off">
+                </div>
+                <div class="input-group">
+                    <i class="fas fa-lock"></i>
+                    <input type="password" id="loginPassword" placeholder="Password">
+                </div>
+
+                <!-- 2FA Section -->
+                <div id="mfaSection" style="display: none;">
+                    <div class="input-group">
+                        <i class="fas fa-key"></i>
+                        <input type="text" id="mfaCode" placeholder="Enter 6-digit 2FA Code">
+                        <small style="color: var(--text-secondary);">📧 Code sent to your email</small>
+                    </div>
+                </div>
+
+                <!-- Time Token Section -->
+                <div id="timeTokenSection" style="display: none;">
+                    <div class="input-group">
+                        <i class="fas fa-clock"></i>
+                        <input type="text" id="timeToken" placeholder="Time-based Token (6-8 digits)">
+                        <small style="color: var(--text-secondary);">Token expires in <span id="tokenTimer">60</span>
+                            seconds</small>
+                    </div>
+                </div>
+
+                <button class="btn-primary" onclick="login()">
+                    <i class="fas fa-sign-in-alt"></i> Login with 2FA
+                </button>
+                <button class="btn-secondary" onclick="showRegister()">
+                    <i class="fas fa-user-plus"></i> Create Account
+                </button>
+                <div id="loginError" class="error-message"></div>
+                <div class="demo-info">
+                    <p><i class="fas fa-info-circle"></i> <strong>Demo Accounts:</strong></p>
+                    <p>📧 User: demo / demo123 | 2FA sent to email</p>
+                    <p>👑 Admin: admin / Admin@123 | 2FA sent to email</p>
+                    <p><i class="fas fa-envelope"></i> <strong>Real Email 2FA Active!</strong> Check your inbox</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Register Screen -->
+        <div id="registerScreen" class="screen">
+            <div class="card glass">
+                <div class="logo">
+                    <i class="fas fa-user-shield"></i>
+                    <h1>Create<span>Account</span></h1>
+                </div>
+
+                <div class="input-group">
+                    <i class="fas fa-user"></i>
+                    <input type="text" id="regUsername" placeholder="Username (min 3 characters)">
+                </div>
+                <div class="input-group">
+                    <i class="fas fa-lock"></i>
+                    <input type="password" id="regPassword" placeholder="Password (min 8 chars)">
+                </div>
+                <div class="password-strength" id="passwordStrength"></div>
+                <div class="input-group">
+                    <i class="fas fa-key"></i>
+                    <input type="password" id="regConfirmPassword" placeholder="Confirm Password">
+                </div>
+                <div class="input-group">
+                    <i class="fas fa-envelope"></i>
+                    <input type="email" id="regEmail" placeholder="Email Address (for 2FA)">
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="enable2FA" checked>
+                    <label for="enable2FA">Enable Two-Factor Authentication (2FA via Email)</label>
+                </div>
+                <button class="btn-primary" onclick="register()">
+                    <i class="fas fa-check-circle"></i> Register
+                </button>
+                <button class="btn-secondary" onclick="showLogin()">
+                    <i class="fas fa-arrow-left"></i> Back to Login
+                </button>
+                <div id="regError" class="error-message"></div>
+            </div>
+        </div>
+
+        <!-- Main Dashboard -->
+        <div id="dashboardScreen" class="screen">
+            <nav class="dashboard-nav">
+                <div class="nav-logo">
+                    <i class="fas fa-shield-haltered"></i>
+                    <span>SecureCloud<span>Pro</span></span>
+                </div>
+                <div class="nav-user">
+                    <div class="location-badge" id="locationBadge">
+                        <i class="fas fa-map-marker-alt"></i>
+                        <span id="userLocation">Detecting...</span>
+                    </div>
+                    <div class="time-token-badge" id="timeTokenBadge">
+                        <i class="fas fa-clock"></i>
+                        <span id="currentTimeTokenDisplay">------</span>
+                    </div>
+                    <div class="email-status-badge" id="emailStatusBadge">
+                        <i class="fas fa-envelope"></i>
+                        <span>Email 2FA Active</span>
+                    </div>
+                    <i class="fas fa-user-circle"></i>
+                    <span id="currentUser">User</span>
+                    <button class="btn-icon" onclick="logout()">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+            </nav>
+
+            <div class="dashboard-tabs">
+                <button class="tab-btn active" onclick="switchTab('storage')">
+                    <i class="fas fa-cloud-upload-alt"></i> Secure Storage
+                </button>
+                <button class="tab-btn" onclick="switchTab('keysharing')">
+                    <i class="fas fa-key"></i> Key Sharing
+                </button>
+                <button class="tab-btn" onclick="switchTab('logs')">
+                    <i class="fas fa-history"></i> Activity Logs
+                </button>
+                <button class="tab-btn" onclick="switchTab('security')">
+                    <i class="fas fa-shield-alt"></i> Security Center
+                </button>
+                <button class="tab-btn" onclick="switchTab('sharing')">
+                    <i class="fas fa-share-alt"></i> File Sharing
+                </button>
+                <button class="tab-btn" onclick="switchTab('backup')">
+                    <i class="fas fa-database"></i> Backup & Recovery
+                </button>
+                <button class="tab-btn admin-only" id="adminTabBtn" onclick="switchTab('admin')" style="display:none;">
+                    <i class="fas fa-crown"></i> Admin Panel
+                </button>
+            </div>
+
+            <div class="dashboard-content">
+                <!-- Storage Tab -->
+                <div id="storageTab" class="tab-content active">
+                    <div class="security-stats">
+                        <div class="stat">
+                            <i class="fas fa-lock"></i>
+                            <div>
+                                <h4>AES-256</h4>
+                                <p>Encryption Active</p>
+                                <span class="status-badge success">Active</span>
+                            </div>
+                        </div>
+                        <div class="stat">
+                            <i class="fas fa-database"></i>
+                            <div>
+                                <h4 id="fileCount">0</h4>
+                                <p>Files Stored</p>
+                            </div>
+                        </div>
+                        <div class="stat">
+                            <i class="fas fa-envelope"></i>
+                            <div>
+                                <h4>Real Email</h4>
+                                <p>2FA Active</p>
+                            </div>
+                        </div>
+                        <div class="stat">
+                            <i class="fas fa-key"></i>
+                            <div>
+                                <h4 id="sharedKeysCount">0</h4>
+                                <p>Shared Keys</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="upload-section glass">
+                        <h3><i class="fas fa-upload"></i> Secure File Upload (AES-256)</h3>
+                        <div class="upload-area" id="uploadArea">
+                            <i class="fas fa-cloud-upload-alt"></i>
+                            <p>Drag & Drop or Click to Upload</p>
+                            <p class="upload-hint"><i class="fas fa-lock"></i> AES-256 Encryption • Max 10MB</p>
+                            <input type="file" id="fileInput" style="display: none">
+                            <button class="btn-secondary" onclick="document.getElementById('fileInput').click()">
+                                <i class="fas fa-folder-open"></i> Choose File
+                            </button>
+                        </div>
+                        <div id="encryptionStatus" class="encryption-status"></div>
+                    </div>
+
+                    <div class="files-section glass">
+                        <h3><i class="fas fa-folder-open"></i> My Secure Files</h3>
+                        <div class="files-list" id="filesList"></div>
+                    </div>
+                </div>
+
+                <!-- Key Sharing Tab -->
+                <div id="keysharingTab" class="tab-content">
+                    <div class="keysharing-section glass">
+                        <h3><i class="fas fa-key"></i> Secure Key Sharing (AES-256 Encrypted)</h3>
+
+                        <div class="key-gen-section">
+                            <h4><i class="fas fa-share-alt"></i> Generate & Share Encryption Key</h4>
+                            <div class="key-form">
+                                <input type="text" id="shareWithUser" placeholder="Recipient Username"
+                                    class="share-input">
+                                <select id="keyExpiry" class="share-select">
+                                    <option value="1">1 Hour</option>
+                                    <option value="24">24 Hours</option>
+                                    <option value="168">7 Days</option>
+                                    <option value="720">30 Days</option>
+                                </select>
+                                <button class="btn-primary" onclick="generateSharedKey()">
+                                    <i class="fas fa-key"></i> Generate & Share Key
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="shared-keys-section">
+                            <h4><i class="fas fa-inbox"></i> Keys Shared With Me</h4>
+                            <div id="receivedKeysList" class="keys-list"></div>
+                        </div>
+
+                        <div class="shared-keys-section">
+                            <h4><i class="fas fa-paper-plane"></i> Keys I've Shared</h4>
+                            <div id="sentKeysList" class="keys-list"></div>
+                        </div>
+
+                        <div class="time-tokens-section">
+                            <h4><i class="fas fa-clock"></i> Time-Based Tokens (TOTP)</h4>
+                            <div class="current-token">
+                                <p>Current Time Token: <strong id="currentTimeToken">Loading...</strong></p>
+                                <p>Valid for: <span id="tokenValidity">60</span> seconds | <span
+                                        id="tokenCountdown">60</span>s remaining</p>
+                                <button class="btn-secondary" onclick="regenerateTimeToken()">
+                                    <i class="fas fa-sync-alt"></i> Regenerate Token
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="encryption-info">
+                            <h4><i class="fas fa-shield-alt"></i> Security Information</h4>
+                            <div class="info-text">
+                                <p>📧 <strong>Real Email 2FA:</strong> OTP sent to registered email using EmailJS</p>
+                                <p>🔐 <strong>2FA OTP:</strong> Generated using AES-256 encryption with time-based HMAC
+                                </p>
+                                <p>🔑 <strong>Key Sharing:</strong> Keys encrypted with recipient's hash, only they can
+                                    decrypt</p>
+                                <p>⏰ <strong>Time Tokens:</strong> TOTP with 60-second validity, prevents replay attacks
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Activity Logs Tab -->
+                <div id="logsTab" class="tab-content">
+                    <div class="logs-section glass">
+                        <h3><i class="fas fa-history"></i> Activity Logs</h3>
+                        <div class="log-filters">
+                            <button class="filter-btn active" onclick="filterLogs('all')">All</button>
+                            <button class="filter-btn" onclick="filterLogs('login')">Login</button>
+                            <button class="filter-btn" onclick="filterLogs('upload')">Upload</button>
+                            <button class="filter-btn" onclick="filterLogs('download')">Download</button>
+                            <button class="filter-btn" onclick="filterLogs('key')">Key Sharing</button>
+                            <button class="filter-btn" onclick="filterLogs('failed')">Failed Attempts</button>
+                        </div>
+                        <div class="logs-list" id="logsList"></div>
+                        <button class="btn-secondary" onclick="exportLogs()">
+                            <i class="fas fa-download"></i> Export Logs
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Security Center Tab -->
+                <div id="securityTab" class="tab-content">
+                    <div class="security-center glass">
+                        <h3><i class="fas fa-shield-virus"></i> Intrusion Detection System</h3>
+                        <div class="intrusion-stats">
+                            <div class="intrusion-card">
+                                <i class="fas fa-exclamation-triangle"></i>
+                                <h4 id="failedAttempts">0</h4>
+                                <p>Failed Login Attempts</p>
+                            </div>
+                            <div class="intrusion-card">
+                                <i class="fas fa-map-marker-alt"></i>
+                                <h4 id="suspiciousLocations">0</h4>
+                                <p>Suspicious Locations</p>
+                            </div>
+                            <div class="intrusion-card">
+                                <i class="fas fa-key"></i>
+                                <h4 id="invalidTokens">0</h4>
+                                <p>Invalid Token Attempts</p>
+                            </div>
+                        </div>
+                        <div class="threat-alerts" id="threatAlerts"></div>
+
+                        <h3 style="margin-top: 30px;"><i class="fas fa-shield-alt"></i> Security Protections</h3>
+                        <div class="protection-grid">
+                            <div class="protection-card" onclick="showProtectionInfo('aes')"><i class="fas fa-lock"></i>
+                                AES-256 Encryption</div>
+                            <div class="protection-card" onclick="showProtectionInfo('email')"><i
+                                    class="fas fa-envelope"></i> Real Email 2FA</div>
+                            <div class="protection-card" onclick="showProtectionInfo('otp')"><i
+                                    class="fas fa-mobile-alt"></i> OTP via Email</div>
+                            <div class="protection-card" onclick="showProtectionInfo('key')"><i class="fas fa-key"></i>
+                                Secure Key Sharing</div>
+                            <div class="protection-card" onclick="showProtectionInfo('time')"><i
+                                    class="fas fa-clock"></i> Time-Based Tokens</div>
+                            <div class="protection-card" onclick="showProtectionInfo('sql')"><i
+                                    class="fas fa-database"></i> SQL Injection Protection</div>
+                            <div class="protection-card" onclick="showProtectionInfo('xss')"><i class="fas fa-code"></i>
+                                XSS Protection</div>
+                            <div class="protection-card" onclick="showProtectionInfo('csrf')"><i
+                                    class="fas fa-sync-alt"></i> CSRF Protection</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- File Sharing Tab -->
+                <div id="sharingTab" class="tab-content">
+                    <div class="sharing-section glass">
+                        <h3><i class="fas fa-share-alt"></i> Share Files Securely</h3>
+                        <div class="share-form">
+                            <select id="shareFileSelect" class="share-select"></select>
+                            <input type="text" id="shareEmail" placeholder="Recipient Email" class="share-input">
+                            <select id="shareExpiry" class="share-select">
+                                <option value="1">1 Hour</option>
+                                <option value="24">24 Hours</option>
+                                <option value="168">7 Days</option>
+                            </select>
+                            <button class="btn-primary" onclick="createShareLink()">
+                                <i class="fas fa-link"></i> Generate Secure Link
+                            </button>
+                        </div>
+                        <div class="shared-links" id="sharedLinksList"></div>
+                    </div>
+                </div>
+
+                <!-- Backup Tab -->
+                <div id="backupTab" class="tab-content">
+                    <div class="backup-section glass">
+                        <h3><i class="fas fa-database"></i> Backup & Recovery</h3>
+                        <div class="backup-stats">
+                            <div class="backup-card">
+                                <i class="fas fa-clock"></i>
+                                <h4 id="lastBackup">Never</h4>
+                                <p>Last Backup</p>
+                            </div>
+                            <div class="backup-card">
+                                <i class="fas fa-hdd"></i>
+                                <h4 id="backupCount">0</h4>
+                                <p>Available Backups</p>
+                            </div>
+                        </div>
+                        <button class="btn-primary" onclick="createBackup()">
+                            <i class="fas fa-cloud-upload-alt"></i> Create Backup Now
+                        </button>
+                        <div class="backup-list" id="backupList"></div>
+                    </div>
+                </div>
+
+                <!-- Admin Panel Tab -->
+                <div id="adminTab" class="tab-content">
+                    <div class="admin-section glass">
+                        <h3><i class="fas fa-crown"></i> Admin Dashboard</h3>
+                        <div class="admin-stats">
+                            <div class="admin-card">
+                                <i class="fas fa-users"></i>
+                                <h4 id="totalUsers">0</h4>
+                                <p>Total Users</p>
+                            </div>
+                            <div class="admin-card">
+                                <i class="fas fa-file"></i>
+                                <h4 id="totalFiles">0</h4>
+                                <p>Total Files</p>
+                            </div>
+                            <div class="admin-card">
+                                <i class="fas fa-exclamation-triangle"></i>
+                                <h4 id="totalThreats">0</h4>
+                                <p>Threats Detected</p>
+                            </div>
+                            <div class="admin-card">
+                                <i class="fas fa-envelope"></i>
+                                <h4 id="emailsSent">0</h4>
+                                <p>Emails Sent</p>
+                            </div>
+                        </div>
+                        <div class="user-management">
+                            <h4>User Management</h4>
+                            <div id="userListAdmin"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+
+</html>
